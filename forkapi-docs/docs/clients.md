@@ -39,6 +39,10 @@ You can follow the link of the official GitHub repository of the project here âž
     
     # URL for the BE API requests must start with protocol http:// or https://
     SERVICE_BASE_URL=
+    PUBLIC_BASE_URL=
+
+    # Comma-separated Django hostnames for the web application, without protocol
+    DJANGO_ALLOWED_HOSTS=
     
     # Smtp settings
     EMAIL_HOST=
@@ -70,6 +74,8 @@ You can follow the link of the official GitHub repository of the project here âž
 
   * `DJANGO_SECRET` and `X_AUTH_HEADER` are mandatory as Django secret can be generated online from this tool âž¡ [tool](https://djecrety.ir/) and the header should be something difficult to guest as a GUID  âž¡ [tool](https://www.uuidgenerator.net/guid)
   * `SERVICE_BASE_URL` is the url that is used from the front end to communicate with the BE should be with `http://` or `https://` protocol.
+  * `PUBLIC_BASE_URL` is the public URL of the Fork.Recipes web application used in password reset emails. Include the `http://` or `https://` protocol, for example `https://recipes.example.com`.
+  * `DJANGO_ALLOWED_HOSTS` is an optional comma-separated list of hostnames accepted by the Fork.Recipes Django app, for example `recipes.example.com,localhost`. Do not include the protocol or port. If unset, hostnames are derived from `CORS_ALLOWED_HOSTS`, with `localhost` and `127.0.0.1` included.
   * Next are `SMTP settings` you can follow your email provider for the values I can say that only is used for reset password functionality so you may be will not need it
 
   * `CORS_ALLOWED_HOSTS` are the front end domain names
