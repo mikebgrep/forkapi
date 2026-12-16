@@ -1,4 +1,4 @@
-import os, uuid, random, pytest, json
+import os, uuid, random, pytest, json, hashlib
 import shutil
 
 from authentication.models import User, PasswordResetToken
@@ -18,6 +18,8 @@ from rest_framework.authtoken.models import Token
 from dotenv import load_dotenv
 from rest_framework.test import APIClient
 from django.test import override_settings
+from django.utils import timezone
+from datetime import timedelta
 
 load_dotenv()
 
@@ -1117,7 +1119,9 @@ def test_request_change_password_token(api_client):
     token = PasswordResetToken.objects.get(email=data["email"])
 
     assert token.email == data["email"]
-    assert token.token == response_data["token"]
+    assert token.token == hashlib.sha256(
+        response_data["token"].encode("utf-8")
+    ).hexdigest()
     assert token.created_at is not None
 
 
@@ -1174,6 +1178,82 @@ def test_change_password_invalid_token(api_client):
 
     response = api_client.post(
         f"/api/auth/password_reset/reset?token={uuid.uuid4()}",
+        data=change_password_data,
+        format="json",
+    )
+    assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_password_reset_request_rotates_token(api_client):
+    first_response_data, data = request_password_reset_token(api_client)
+    first_raw_token = first_response_data["token"]
+
+    response = api_client.post("/api/auth/password_reset", data=data, format="json")
+    assert response.status_code == 201
+    second_raw_token = json.loads(response.content)["token"]
+
+    assert first_raw_token != second_raw_token
+    assert PasswordResetToken.objects.filter(email=data["email"]).count() == 1
+    stored_token = PasswordResetToken.objects.get(email=data["email"])
+    assert stored_token.token == hashlib.sha256(
+        second_raw_token.encode("utf-8")
+    ).hexdigest()
+
+    api_client.credentials()
+    new_password = f"password-{uuid.uuid4()}"
+    response = api_client.post(
+        f"/api/auth/password_reset/reset?token={first_raw_token}",
+        data={"password": new_password, "confirm_password": new_password},
+        format="json",
+    )
+    assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_password_reset_token_expires(api_client):
+    response_data, data = request_password_reset_token(api_client)
+    stored_token = PasswordResetToken.objects.get(email=data["email"])
+    stored_token.created_at = timezone.now() - timedelta(minutes=16)
+    stored_token.save(update_fields=["created_at"])
+
+    api_client.credentials()
+    new_password = f"password-{uuid.uuid4()}"
+    response = api_client.post(
+        f"/api/auth/password_reset/reset?token={response_data['token']}",
+        data={"password": new_password, "confirm_password": new_password},
+        format="json",
+    )
+    assert response.status_code == 404
+
+
+@pytest.mark.django_db
+def test_password_change_invalidates_password_reset_token(api_client):
+    token, admin_user, admin_user_data = get_token_and_admin_user(api_client)
+    reset_response = api_client.post(
+        "/api/auth/password_reset",
+        data={"email": admin_user.email},
+        format="json",
+    )
+    assert reset_response.status_code == 201
+    old_reset_token = json.loads(reset_response.content)["token"]
+
+    api_client.credentials(HTTP_AUTHORIZATION=f"Token {token}")
+    password_data = {
+        "old_password": admin_user_data["password"],
+        "new_password": f"password-{uuid.uuid4()}",
+    }
+    response = api_client.put("/api/auth/user", data=password_data, format="json")
+    assert response.status_code == 204
+
+    api_client.credentials()
+    new_password = f"password-{uuid.uuid4()}"
+    change_password_data = {
+        "password": new_password,
+        "confirm_password": new_password,
+    }
+    response = api_client.post(
+        f"/api/auth/password_reset/reset?token={old_reset_token}",
         data=change_password_data,
         format="json",
     )
