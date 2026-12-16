@@ -1,7 +1,7 @@
 from django.shortcuts import get_object_or_404
 from rest_framework.authentication import TokenAuthentication
 from rest_framework.parsers import MultiPartParser
-from rest_framework.permissions import IsAuthenticated
+from rest_framework.permissions import IsAdminUser
 from rest_framework.response import Response
 from rest_framework.status import (
     HTTP_204_NO_CONTENT,
@@ -18,14 +18,14 @@ from .utils import backup, unpack_and_apply_backup
 
 class RetrieveDeleteBackup(RetrieveDestroyView):
     authentication_classes = [TokenAuthentication]
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAdminUser]
     queryset = BackupSnapshot.objects.all()
     serializer_class = BackupSnapshotSerializer
 
 
 class CreateRestoreListBackup(ListCreateUpdateView):
     authentication_classes = [TokenAuthentication]
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAdminUser]
     queryset = BackupSnapshot.objects.all()
     serializer_class = BackupSnapshotSerializer
     pagination_class = None
@@ -48,7 +48,7 @@ class CreateRestoreListBackup(ListCreateUpdateView):
 
 class ImportBackup(views.APIView):
     authentication_classes = [TokenAuthentication]
-    permission_classes = [IsAuthenticated]
+    permission_classes = [IsAdminUser]
     parser_classes = (MultiPartParser,)
 
     def post(self, request):

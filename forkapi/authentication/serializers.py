@@ -24,6 +24,12 @@ class UserProfileSerializer(serializers.ModelSerializer):
         fields = ("username", "email", "date_joined")
 
 
+class UserProfileUpdateSerializer(serializers.ModelSerializer):
+    class Meta:
+        model = User
+        fields = ("username", "email")
+
+
 class ResetPasswordRequestSerializer(serializers.Serializer):
     email = serializers.EmailField(required=True)
 

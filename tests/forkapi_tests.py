@@ -1029,6 +1029,11 @@ def test_create_steps_second_time_rewrite_existing(api_client):
 @pytest.mark.django_db
 def test_delete_user_account(api_client):
     token, admin_user, admin_user_data = get_token_and_admin_user(api_client)
+    other_user = User.objects.create_user(
+        username=f"other-{uuid.uuid4()}",
+        email=f"other-{uuid.uuid4()}@email.com",
+        password="test123",
+    )
     api_client.credentials(HTTP_AUTHORIZATION=f"Token {token}")
 
     response = api_client.delete("/api/auth/delete-account")
@@ -1036,6 +1041,7 @@ def test_delete_user_account(api_client):
 
     with pytest.raises(User.DoesNotExist):
         User.objects.get(pk=admin_user.pk)
+    assert User.objects.filter(pk=other_user.pk).exists()
 
 
 @pytest.mark.django_db
@@ -1109,6 +1115,55 @@ def test_old_email_is_not_available_when_change_it(api_client):
 
     with pytest.raises(User.DoesNotExist):
         User.objects.get(username=admin_user.email)
+
+
+@pytest.mark.django_db
+def test_profile_patch_cannot_change_privileged_fields(api_client):
+    user = User.objects.create_user(
+        username=f"user-{uuid.uuid4()}",
+        email=f"user-{uuid.uuid4()}@email.com",
+        password="original-password",
+    )
+    token = Token.objects.create(user=user)
+    api_client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+
+    response = api_client.patch(
+        "/api/auth/user",
+        data={"is_superuser": True, "password": "attacker-controlled-password"},
+        format="json",
+    )
+
+    assert response.status_code == 200
+    user.refresh_from_db()
+    assert not user.is_superuser
+    assert not user.check_password("attacker-controlled-password")
+    assert user.check_password("original-password")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    ("method", "path", "data"),
+    [
+        ("get", "/api/backupper/", None),
+        ("post", "/api/backupper/", None),
+        ("patch", "/api/backupper/", {"backup_pk": 1}),
+        ("post", "/api/backupper/import/", None),
+        ("get", "/api/backupper/1/", None),
+        ("delete", "/api/backupper/1/", None),
+    ],
+)
+def test_non_staff_users_cannot_access_backup_endpoints(api_client, method, path, data):
+    user = User.objects.create_user(
+        username=f"user-{uuid.uuid4()}",
+        email=f"user-{uuid.uuid4()}@email.com",
+        password="test123",
+    )
+    token = Token.objects.create(user=user)
+    api_client.credentials(HTTP_AUTHORIZATION=f"Token {token.key}")
+
+    response = getattr(api_client, method)(path, data=data, format="json")
+
+    assert response.status_code == 403
 
 
 @pytest.mark.django_db
