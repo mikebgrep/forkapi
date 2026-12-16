@@ -18,8 +18,6 @@ from rest_framework.status import (
     HTTP_409_CONFLICT,
     HTTP_201_CREATED,
 )
-from django.core.management import call_command
-
 from forkapi.authentication.HeaderAuthentication import HeaderAuthentication
 from . import models, password_validation
 from .models import PasswordResetToken, UserSettings
@@ -27,6 +25,7 @@ from .serializers import (
     UserSerializer,
     ResetPasswordRequestSerializer,
     UserProfileSerializer,
+    UserProfileUpdateSerializer,
     UserSettingsSerializer,
 )
 
@@ -81,12 +80,12 @@ class UserProfileInfo(generics.RetrieveAPIView):
 
 class DeleteAccountView(generics.DestroyAPIView):
     authentication_classes = [TokenAuthentication]
+    permission_classes = (IsAuthenticated,)
     queryset = models.User.objects.all()
 
     def destroy(self, request, *args, **kwargs):
         instance = request.user
         self.perform_destroy(instance)
-        call_command("flush", interactive=False)
         return Response(status=status.HTTP_204_NO_CONTENT)
 
 
@@ -122,7 +121,7 @@ class UpdateUserPasswordUsernameAndEmail(generics.UpdateAPIView):
         """
         partial = True
         instance = request.user
-        serializer = UserSerializer(
+        serializer = UserProfileUpdateSerializer(
             instance=instance, data=request.data, partial=partial
         )
 

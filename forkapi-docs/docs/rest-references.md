@@ -145,7 +145,7 @@ hide:
     
     ???+ Info 
         
-        Individual fields can be updated only username or password.
+        Only username and email can be updated through this endpoint.
     
     ##### Payload
     ``` json title="authentication.UserSerializer"
@@ -166,7 +166,7 @@ hide:
     
     | http code     | content-type                      | response                                                              |
     |---------------|-----------------------------------|-----------------------------------------------------------------------|
-    | `200`         | `application/json`                | `{"username":"new_username","email":"new_email","is_superuser":true}` |
+    | `200`         | `application/json`                | `{"username":"new_username","email":"new_email"}` |
     | `400`         | `application/json`                | `{"email":["Enter a valid email address and password."]}`             |
     | `403`         | `application/json`                | `{"detail": "Authentication credentials were not provided."}`         |
 
@@ -180,6 +180,8 @@ hide:
 #### Delete user account
     
 ??? pied-piper-delete "DELETE /api/auth/delete-account"
+
+    Deletes only the authenticated user's account.
     
     ##### Headers
     
@@ -1728,6 +1730,8 @@ hide:
 ------------------------------------------------------------------------------------------
 
 # Backupper (backup database)
+
+All backup endpoints require an authenticated staff user. Authenticated non-staff users are forbidden.
 
 #### Create backup
 
