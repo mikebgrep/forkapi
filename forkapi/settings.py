@@ -31,6 +31,7 @@ DEBUG = False
 SESSION_COOKIE_NAME = "tokenadmin_sessionid"
 
 ALLOWED_HOSTS = ["*"]
+PASSWORD_RESET_TIMEOUT = 15 * 60
 # Application definition
 
 INSTALLED_APPS = [

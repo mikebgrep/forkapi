@@ -1,4 +1,9 @@
 import os
+import hashlib
+import secrets
+from datetime import timedelta
+from django.conf import settings
+from django.utils import timezone
 
 from django.contrib.auth.tokens import PasswordResetTokenGenerator
 from django.core.exceptions import ValidationError
@@ -108,6 +113,7 @@ class UpdateUserPasswordUsernameAndEmail(generics.UpdateAPIView):
         except ValidationError as ex:
             return Response(data={"errors": ex.messages}, status=HTTP_400_BAD_REQUEST)
 
+        PasswordResetToken.objects.filter(email=user.email).delete()
         return Response(status=status.HTTP_204_NO_CONTENT)
 
     def patch(self, request, *args, **kwargs):
@@ -155,19 +161,17 @@ class RequestPasswordReset(generics.GenericAPIView):
 
             if user:
                 token_generator = PasswordResetTokenGenerator()
-                token = token_generator.make_token(user)
-                current_token = models.PasswordResetToken.objects.filter(
-                    email=email
-                ).first()
-                password_reset_token = (
-                    PasswordResetToken(email=email, token=token)
-                    if not current_token
-                    else current_token
+                django_token = token_generator.make_token(user)
+                nonce = secrets.token_urlsafe(32)
+                token = f"{django_token}.{nonce}"
+                PasswordResetToken.objects.filter(email=email).delete()
+                PasswordResetToken.objects.create(
+                    email=email,
+                    token=hashlib.sha256(token.encode("utf-8")).hexdigest(),
                 )
-                password_reset_token.save()
 
                 return Response(
-                    data={"token": password_reset_token.token},
+                    data={"token": token},
                     status=status.HTTP_201_CREATED,
                 )
 
@@ -201,19 +205,47 @@ class ResetPassword(generics.GenericAPIView):
             )
 
         token_value = request.query_params.get("token")
+        if not token_value or "." not in token_value:
+            return Response(
+                {"detail": "Invalid password reset token"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
 
-        token = get_object_or_404(models.PasswordResetToken, token=token_value)
-        if token:
-            user = get_object_or_404(models.User, email=token.email)
-            try:
-                password_validation.validate_password_and_save_it(password, user=user)
-            except ValidationError as ex:
-                return Response(
-                    data={"errors": ex.messages}, status=HTTP_400_BAD_REQUEST
-                )
+        token_hash = hashlib.sha256(token_value.encode("utf-8")).hexdigest()
+        token = models.PasswordResetToken.objects.filter(token=token_hash).first()
+        if not token:
+            return Response(
+                {"detail": "Invalid password reset token"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
 
+        if timezone.now() - token.created_at > timedelta(
+            seconds=settings.PASSWORD_RESET_TIMEOUT
+        ):
             token.delete()
-            return Response(status=status.HTTP_204_NO_CONTENT)
+            return Response(
+                {"detail": "Invalid password reset token"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        django_token = token_value.rsplit(".", 1)[0]
+        user = get_object_or_404(models.User, email=token.email)
+        if not PasswordResetTokenGenerator().check_token(user, django_token):
+            models.PasswordResetToken.objects.filter(email=token.email).delete()
+            return Response(
+                {"detail": "Invalid password reset token"},
+                status=status.HTTP_404_NOT_FOUND,
+            )
+
+        try:
+            password_validation.validate_password_and_save_it(password, user=user)
+        except ValidationError as ex:
+            return Response(
+                data={"errors": ex.messages}, status=HTTP_400_BAD_REQUEST
+            )
+
+        models.PasswordResetToken.objects.filter(email=token.email).delete()
+        return Response(status=status.HTTP_204_NO_CONTENT)
 
 
 class UserSettingsView(generics.GenericAPIView):
